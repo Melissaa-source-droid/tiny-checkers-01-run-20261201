@@ -1,25 +1,20 @@
 import json,os,sys,urllib.request as u
 U=os.getenv("MAKEFUN_ENV_URL") or sys.exit("no env")
-N=[]
-for i in range(32):
- r,c=i//4,i%4;f=2*c+(r&1);d=[]
- for dr,df in((1,1),(1,-1),(-1,1),(-1,-1)):
-  r2,f2=r+dr,f+df;d.append(r2*4+(f2-(r2&1))//2 if 0<=r2<8 and 0<=f2<8 and (f2-r2)%2==0 else -1)
- N.append(d)
-PM=[0]*32;PK=[0]*32
-for i in range(32):
- r,c=i//4,i%4;f=2*c+(r&1);PM[i]=[0,0,2,4,7,11,16,0][r]+3*(2<=r<=5 and 2<=f<=5)-(f in(0,7))+(8*(f in(2,6))+4*(f==4))*(r==0);PK[i]=3*(min(f,7-f)+min(r,7-r))-6
+N=[[(i+d if 0<=i+d<32 and(i+d)//4==i//4+q else-1)for d,q in zip((4+(i//4&1),3+(i//4&1),-4+(i//4&1),-5+(i//4&1)),(1,1,-1,-1))]for i in range(32)]
+PM=[-1,8,4,8,0,0,0,-1,1,5,5,2,4,7,7,3,6,10,10,7,11,14,14,10,15,16,16,16,0,0,0,-1];PK=[-6,0,3,-3,0,6,3,-3,0,6,9,3,6,12,9,3,3,9,12,6,3,9,6,0,-3,3,6,0,-3,3,0,-6]
+A=[100+x for x in PM];B=[300+x for x in PK]
 T={};ND=0;R={};LIM=40000;K=[[0,0] for _ in range(16)];H={}
 class X(Exception):pass
 def idx(n):r=int(n[1])-1;return r*4+((ord(n[0])-97)-(r&1))//2
 def ev(b):
  s=0;n=0
  for i,v in enumerate(b):
-  if v:n+=1
-  if v==1:s+=100+PM[i]
-  elif v==2:s+=300+PK[i]
-  elif v==-1:s-=100+PM[31-i]
-  elif v==-2:s-=300+PK[31-i]
+  if v:
+   n+=1
+   if v==1:s+=A[i]
+   elif v==2:s+=B[i]
+   elif v==-1:s-=A[31-i]
+   else:s-=B[31-i]
  return s+s*(24-n)//96
 def J(b,i,p,a,cs,o):
  f=0
@@ -33,7 +28,7 @@ def J(b,i,p,a,cs,o):
     else:b[l]=p;J(b,l,p,a,cs+(j,),o)
     b[l]=0;b[i]=p;b[j]=x
  if not f and cs:o.append((a,i,cs,0))
-def gen(b,s):
+def gen(b,s,q=1):
  o=[]
  for i,v in enumerate(b):
   if v*s>0:J(b,i,v,i,(),o)
@@ -42,7 +37,9 @@ def gen(b,s):
   if v*s>0:
    for d in((0,1) if v==1 else(2,3) if v==-1 else(0,1,2,3)):
     l=N[i][d]
-    if l>=0 and not b[l]:o.append((i,l,(),1 if(v==1 and l//4==7)or(v==-1 and l//4==0)else 0))
+    if l>=0 and not b[l]:
+     if not q:return[0]
+     o.append((i,l,(),1 if(v==1 and l//4==7)or(v==-1 and l//4==0)else 0))
  o.sort(key=lambda m:-m[3]);return o
 def ap(b,m):
  c=b[:];p=c[m[0]];c[m[0]]=0
@@ -53,8 +50,9 @@ def qs(b,s,a,be,nc):
  v=ev(b)*s
  if v>=be:return be
  if v>a:a=v
- ms=gen(b,s)
+ ms=gen(b,s,0)
  if not ms:return-10000
+ if ms[0]==0:return a
  for m in ms:
   if not m[2]:break
   v=-qs(ap(b,m),-s,-be,-a,0)
@@ -89,7 +87,7 @@ def ab(b,s,d,a,be,nc):
   if a>=be:
    if not m[2]:K[d][1]=K[d][0];K[d][0]=m;H[(m[0],m[1])]=H.get((m[0],m[1]),0)+d*d
    break
- if d>=2:T[k]=(d,bs,0 if bs>a0 and bs<be else 1 if bs>=be else 2,bm)
+ if d>=2:T[k]=(d,bs,0 if a0<bs<be else 1 if bs>=be else 2,bm)
  return bs
 def post(p,y):
  r=u.Request(U+p,json.dumps(y).encode(),{"content-type":"application/json"})
@@ -105,15 +103,19 @@ def choose(pos,legal):
  if len(T)>300000:T.clear()
  ms=[]
  for mv in legal:
-  q=[mv[i:i+2] for i in range(0,len(mv),2)];a=idx(q[0]);t=idx(q[-1]);cs=[]
-  for x,y in zip(q,q[1:]):
-   if abs(int(y[1])-int(x[1]))==2:cs.append(idx(chr((ord(x[0])+ord(y[0]))//2)+str((int(x[1])+int(y[1]))//2)))
+  q=[idx(mv[i:i+2]) for i in range(0,len(mv),2)];a=q[0];t=q[-1]
+  cs=[q[k]+(q[k+1]-q[k])//2 for k in range(len(q)-1) if abs(q[k+1]-q[k])>5]
   p=b[a];ms.append([0,(a,t,tuple(cs),1 if(p==1 and t//4==7)or(p==-1 and t//4==0)else 0),mv])
- D=8 if n>14 else 10 if n>10 else 14;ND=0;best=ms[0][2]
+ D=8 if n>14 else 10 if n>10 else 14;ND=0;best=ms[0][2];u=0
  for d in range(2,D+1):
+  if ND+u*2>LIM:break
+  w=ND
   try:
-   for e in ms:e[0]=-ab(ap(b,e[1]),-s,d-1,-99999,99999,0 if e[1][2] else nc+1)
-   ms.sort(key=lambda e:-e[0]);best=ms[0][2]
+   bs=-99999
+   for e in ms:
+    e[0]=-ab(ap(b,e[1]),-s,d-1,-99999,-bs,0 if e[1][2] else nc+1)
+    if e[0]>bs:bs=e[0]
+   ms.sort(key=lambda e:-e[0]);best=ms[0][2];u=ND-w
   except X:break
  for e in ms:
   k=bytes(v+2 for v in ap(b,e[1]))
